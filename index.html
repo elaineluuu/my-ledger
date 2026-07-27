@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="私人的 Chase 與 Capital One 消費整理工具">
+  <title>我的記帳本</title>
+  <style>
+    :root{--ink:#172033;--muted:#65708a;--paper:#f5f7fb;--card:#fff;--line:#e2e8f2;--brand:#315eea;--income:#09815c;--expense:#ce3d50}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif}.wrap{max-width:1050px;margin:auto;padding:42px 20px 72px}header{display:flex;gap:20px;justify-content:space-between;align-items:flex-start;margin-bottom:28px}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:-.03em}h2{font-size:18px}.sub{color:var(--muted);margin-top:4px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 5px 16px #17203308}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}.label{font-size:13px;color:var(--muted)}.value{font-size:25px;font-weight:700;margin-top:4px}.income{color:var(--income)}.expense{color:var(--expense)}.import{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:24px}.import-copy{flex:1;min-width:220px}.button{appearance:none;border:0;border-radius:9px;background:var(--brand);color:#fff;padding:10px 14px;font-weight:650;cursor:pointer;font:inherit}.button.secondary{background:#edf1fb;color:#203157}.button.danger{background:transparent;color:var(--expense);padding:7px}.row{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 12px}.hint{color:var(--muted);font-size:14px}.notice{min-height:24px;font-size:14px;color:var(--income)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:12px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-size:13px;color:var(--muted);font-weight:600}.amount{text-align:right;font-variant-numeric:tabular-nums}.badge{display:inline-block;padding:2px 8px;border-radius:99px;background:#eef2fb;color:#354c85;font-size:13px}.empty{text-align:center;color:var(--muted);padding:34px 0}footer{color:var(--muted);font-size:13px;margin-top:18px}@media(max-width:620px){.wrap{padding:28px 14px}.stats{grid-template-columns:1fr}.import{align-items:stretch}header{display:block}.button{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header><div><h1>我的記帳本</h1><p class="sub">Chase 與 Capital One 消費整理</p></div><button class="button secondary" id="export">匯出 CSV</button></header>
+    <section class="stats" aria-label="本月概況">
+      <article class="card"><div class="label">本月支出</div><div class="value expense" id="spending">$0.00</div></article>
+      <article class="card"><div class="label">本月退款／入帳</div><div class="value income" id="credits">$0.00</div></article>
+      <article class="card"><div class="label">本月淨支出</div><div class="value" id="net">$0.00</div></article>
+    </section>
+    <section class="card import" aria-label="匯入信用卡交易">
+      <div class="import-copy"><h2>匯入信用卡交易</h2><p class="hint">下載 Chase 或 Capital One 的交易 CSV 後拖放或選取檔案。資料只保存在這台裝置，重複交易會自動略過。</p></div>
+      <input id="file" type="file" accept=".csv,text/csv" hidden>
+      <button class="button" id="choose">選取 CSV</button>
+    </section>
+    <p class="notice" id="notice" role="status"></p>
+    <section class="card">
+      <div class="row"><h2>交易紀錄</h2><button class="button danger" id="clear">清除全部</button></div>
+      <div class="table-wrap"><table><thead><tr><th>日期</th><th>來源</th><th>商家／說明</th><th>分類</th><th class="amount">金額</th><th></th></tr></thead><tbody id="records"></tbody></table></div>
+      <p class="empty" id="empty">還沒有交易。匯入 Chase 或 Capital One 的 CSV 開始使用。</p>
+    </section>
+    <footer>此工具不會要求或儲存信用卡帳密。請只匯入從銀行網站下載的交易 CSV。</footer>
+  </main>
+  <script>
+  (() => {
+    const key='my-ledger-v1', $=id=>document.getElementById(id), money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+    let rows; try{rows=JSON.parse(localStorage.getItem(key))||[]}catch{rows=[]}
+    const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const parseCsv=text=>{const out=[];let row=[],cell='',q=false;for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];if(c==='"'&&q&&n==='"'){cell+='"';i++}else if(c==='"'){q=!q}else if(c===','&&!q){row.push(cell.trim());cell=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(cell.trim());if(row.some(Boolean))out.push(row);row=[];cell=''}else cell+=c}row.push(cell.trim());if(row.some(Boolean))out.push(row);return out};
+    const dateValue=s=>{s=String(s||'').trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(m){let y=m[3];if(y.length===2)y='20'+y;return `${y}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`}let d=new Date(s);return isNaN(d)?'':d.toISOString().slice(0,10)};
+    const numberValue=s=>{s=String(s||'').replace(/[,$\s]/g,'').replace(/^\((.*)\)$/,'-$1');return Number(s)||0};
+    function normalise(text){const data=parseCsv(text);if(data.length<2)throw Error('找不到可讀取的交易資料。請確認選取的是 CSV 檔案。');const headers=data[0].map(x=>x.toLowerCase().replace(/[^a-z0-9]/g,''));const at=(r,...names)=>{let i=headers.findIndex(h=>names.includes(h));return i<0?'':r[i]};const source=headers.includes('amount')?'Chase':'Capital One';return data.slice(1).map(r=>{const debit=numberValue(at(r,'debit')),credit=numberValue(at(r,'credit')),raw=numberValue(at(r,'amount','transactionamount')),type=at(r,'type','transactiontype').toLowerCase();let amount;if(debit||credit)amount=Math.abs(debit)-Math.abs(credit);else amount=/(payment|credit|refund|return)/.test(type)?-Math.abs(raw):Math.abs(raw);return {date:dateValue(at(r,'transactiondate','date','posteddate')),description:at(r,'description','merchant','transactiondescription'),category:at(r,'category','type')||'未分類',amount,source}}).filter(x=>x.date&&x.description&&x.amount)}
+    function id(x){return [x.date,x.description.trim().toLowerCase(),x.amount,x.source].join('|')}
+    function save(){localStorage.setItem(key,JSON.stringify(rows))}
+    function render(){const month=new Date().toISOString().slice(0,7), current=rows.filter(x=>x.date.startsWith(month));const spending=current.filter(x=>x.amount>0).reduce((a,x)=>a+x.amount,0), credits=current.filter(x=>x.amount<0).reduce((a,x)=>a+Math.abs(x.amount),0);$('spending').textContent=money.format(spending);$('credits').textContent=money.format(credits);$('net').textContent=money.format(spending-credits);const sorted=[...rows].sort((a,b)=>b.date.localeCompare(a.date));$('records').innerHTML=sorted.map(x=>`<tr><td>${esc(x.date)}</td><td><span class="badge">${esc(x.source)}</span></td><td>${esc(x.description)}</td><td>${esc(x.category)}</td><td class="amount ${x.amount<0?'income':'expense'}">${x.amount<0?'−':'+'}${money.format(Math.abs(x.amount))}</td><td><button class="button danger" data-remove="${esc(id(x))}" aria-label="刪除這筆交易">刪除</button></td></tr>`).join('');$('empty').hidden=rows.length>0}
+    $('choose').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const incoming=normalise(await f.text()),known=new Set(rows.map(id));const fresh=incoming.filter(x=>!known.has(id(x)));rows.push(...fresh);save();render();$('notice').textContent=`已匯入 ${fresh.length} 筆交易；略過 ${incoming.length-fresh.length} 筆重複資料。`}catch(err){$('notice').textContent=err.message}$('file').value=''};
+    $('records').onclick=e=>{const token=e.target.dataset.remove;if(!token)return;rows=rows.filter(x=>id(x)!==token);save();render()};$('clear').onclick=()=>{if(confirm('確定清除這台裝置上的所有交易嗎？')){rows=[];save();render();$('notice').textContent='已清除所有交易。'}};$('export').onclick=()=>{const head='Date,Source,Description,Category,Amount\n';const body=rows.map(x=>[x.date,x.source,x.description,x.category,x.amount].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const url=URL.createObjectURL(new Blob([head+body],{type:'text/csv'})),a=document.createElement('a');a.href=url;a.download='my-ledger.csv';a.click();URL.revokeObjectURL(url)};render();
+  })();
+  </script>
+</body>
+</html>
